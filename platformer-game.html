@@ -568,18 +568,66 @@
                 this.type = type;
                 this.vx = 2;
                 this.startX = x;
-                this.moveRange = 150;
                 this.animFrame = 0;
                 this.animTimer = 0;
                 this.facing = 1;
+                this.platform = null;
+                this.lastPlatformX = null;
+            }
+
+            findPlatform() {
+                for (let platform of platforms) {
+                    if (platform.isBroken) continue;
+                    
+                    const onPlatform = 
+                        this.y + this.height >= platform.y - 5 && 
+                        this.y + this.height <= platform.y + 15 &&
+                        this.x + this.width > platform.x &&
+                        this.x < platform.x + platform.width;
+                    
+                    if (onPlatform) {
+                        return platform;
+                    }
+                }
+                return null;
             }
 
             update() {
-                this.x += this.vx;
-                this.facing = this.vx > 0 ? 1 : -1;
+                if (!this.platform) {
+                    this.platform = this.findPlatform();
+                    if (this.platform) {
+                        this.lastPlatformX = this.platform.x;
+                    }
+                }
 
-                if (this.x > this.startX + this.moveRange || this.x < this.startX - this.moveRange) {
-                    this.vx = -this.vx;
+                if (!this.platform) {
+                    this.x += this.vx;
+                    this.facing = this.vx > 0 ? 1 : -1;
+                    
+                    if (this.x > this.startX + 100 || this.x < this.startX - 100) {
+                        this.vx = -this.vx;
+                    }
+                } else {
+                    if (this.platform.type === 'moving') {
+                        const platformDelta = this.platform.x - this.lastPlatformX;
+                        this.x += platformDelta;
+                    }
+                    this.lastPlatformX = this.platform.x;
+
+                    this.x += this.vx;
+                    this.facing = this.vx > 0 ? 1 : -1;
+
+                    const leftBound = this.platform.x + 2;
+                    const rightBound = this.platform.x + this.platform.width - this.width - 2;
+
+                    if (this.x <= leftBound) {
+                        this.x = leftBound;
+                        this.vx = Math.abs(this.vx);
+                    }
+                    if (this.x >= rightBound) {
+                        this.x = rightBound;
+                        this.vx = -Math.abs(this.vx);
+                    }
                 }
 
                 this.animTimer++;
