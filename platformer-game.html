@@ -1,0 +1,1479 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>像素闯关 - 平台跳跃游戏</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            font-family: 'Courier New', monospace;
+            color: #fff;
+            overflow: hidden;
+        }
+
+        #gameContainer {
+            position: relative;
+            border: 4px solid #4a9eff;
+            border-radius: 8px;
+            box-shadow: 0 0 30px rgba(74, 158, 255, 0.5);
+        }
+
+        #gameCanvas {
+            display: block;
+            background: #1a1a2e;
+        }
+
+        #uiOverlay {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 10px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 16px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+            pointer-events: none;
+        }
+
+        .ui-item {
+            background: rgba(0, 0, 0, 0.6);
+            padding: 8px 15px;
+            border-radius: 5px;
+            border: 2px solid #4a9eff;
+        }
+
+        #startScreen, #gameOverScreen, #levelCompleteScreen, #gameWinScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 10;
+            text-align: center;
+        }
+
+        .screen-title {
+            font-size: 48px;
+            color: #4a9eff;
+            text-shadow: 0 0 20px #4a9eff;
+            margin-bottom: 20px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        .screen-subtitle {
+            font-size: 20px;
+            color: #aaa;
+            margin-bottom: 30px;
+        }
+
+        .game-btn {
+            background: linear-gradient(180deg, #4a9eff 0%, #2d7dd2 100%);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 20px;
+            font-family: 'Courier New', monospace;
+            border-radius: 10px;
+            cursor: pointer;
+            margin: 10px;
+            transition: all 0.3s;
+            box-shadow: 0 4px 15px rgba(74, 158, 255, 0.4);
+        }
+
+        .game-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(74, 158, 255, 0.6);
+        }
+
+        .instructions {
+            background: rgba(0, 0, 0, 0.5);
+            padding: 20px;
+            border-radius: 10px;
+            margin: 20px;
+            max-width: 400px;
+            border: 2px solid #4a9eff;
+        }
+
+        .instructions h3 {
+            color: #4a9eff;
+            margin-bottom: 15px;
+            font-size: 18px;
+        }
+
+        .instructions p {
+            color: #ccc;
+            margin: 8px 0;
+            font-size: 14px;
+        }
+
+        .key-hint {
+            display: inline-block;
+            background: #4a9eff;
+            color: #000;
+            padding: 3px 10px;
+            border-radius: 4px;
+            font-weight: bold;
+            margin: 0 5px;
+        }
+
+        .stats {
+            margin: 20px 0;
+            font-size: 18px;
+            color: #ddd;
+        }
+
+        .stats p {
+            margin: 10px 0;
+        }
+
+        .stats span {
+            color: #4a9eff;
+            font-weight: bold;
+        }
+
+        #mobileControls {
+            display: none;
+            margin-top: 15px;
+            gap: 20px;
+        }
+
+        .mobile-btn {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: rgba(74, 158, 255, 0.3);
+            border: 3px solid #4a9eff;
+            color: white;
+            font-size: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .mobile-btn:active {
+            background: rgba(74, 158, 255, 0.6);
+        }
+
+        @media (max-width: 900px) {
+            #mobileControls {
+                display: flex;
+            }
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        
+        <div id="uiOverlay" class="hidden">
+            <div class="ui-item">关卡: <span id="levelDisplay">1</span></div>
+            <div class="ui-item">时间: <span id="timerDisplay">00:00</span></div>
+            <div class="ui-item">得分: <span id="scoreDisplay">0</span></div>
+            <div class="ui-item">道具: <span id="itemsDisplay">0/3</span></div>
+        </div>
+
+        <div id="startScreen">
+            <h1 class="screen-title">🎮 像素闯关</h1>
+            <p class="screen-subtitle">平台跳跃冒险</p>
+            
+            <div class="instructions">
+                <h3>🎯 游戏目标</h3>
+                <p>收集所有 <span style="color: #ffeb3b;">⭐</span> 星星道具</p>
+                <p>到达 <span style="color: #4caf50;">🚪</span> 终点门通关</p>
+                
+                <h3 style="margin-top: 20px;">🎮 操作说明</h3>
+                <p><span class="key-hint">空格键</span> 或 <span class="key-hint">点击</span> 跳跃</p>
+                <p><span class="key-hint">方向键 ←→</span> 调整移动方向</p>
+                
+                <h3 style="margin-top: 20px;">⚠️ 注意</h3>
+                <p>避开 <span style="color: #f44336;">👾</span> 敌人</p>
+                <p>避开 <span style="color: #ff9800;">🔺</span> 尖刺陷阱</p>
+            </div>
+
+            <button class="game-btn" onclick="startGame()">开始游戏</button>
+        </div>
+
+        <div id="gameOverScreen" class="hidden">
+            <h1 class="screen-title" style="color: #f44336;">💀 游戏结束</h1>
+            <p class="screen-subtitle">你被敌人抓住了！</p>
+            
+            <div class="stats">
+                <p>到达关卡: <span id="finalLevel">1</span></p>
+                <p>最终得分: <span id="finalScore">0</span></p>
+                <p>用时: <span id="finalTime">00:00</span></p>
+            </div>
+
+            <button class="game-btn" onclick="restartGame()">重新开始</button>
+            <button class="game-btn" onclick="showStartScreen()">返回主菜单</button>
+        </div>
+
+        <div id="levelCompleteScreen" class="hidden">
+            <h1 class="screen-title" style="color: #4caf50;">🎉 关卡完成!</h1>
+            <p class="screen-subtitle" id="levelSubtitle">准备进入下一关</p>
+            
+            <div class="stats">
+                <p>本关用时: <span id="levelTime">00:00</span></p>
+                <p>收集星星: <span id="levelStars">0/3</span></p>
+                <p>本关得分: <span id="levelScore">0</span></p>
+            </div>
+
+            <button class="game-btn" onclick="nextLevel()">下一关</button>
+        </div>
+
+        <div id="gameWinScreen" class="hidden">
+            <h1 class="screen-title" style="color: #ffeb3b;">🏆 恭喜通关!</h1>
+            <p class="screen-subtitle">你完成了所有关卡！</p>
+            
+            <div class="stats">
+                <p>总用时: <span id="totalTime">00:00</span></p>
+                <p>总得分: <span id="totalScore">0</span></p>
+                <p>收集星星: <span id="totalStars">0</span></p>
+            </div>
+
+            <button class="game-btn" onclick="restartGame()">再玩一次</button>
+            <button class="game-btn" onclick="showStartScreen()">返回主菜单</button>
+        </div>
+    </div>
+
+    <div id="mobileControls">
+        <button class="mobile-btn" id="leftBtn">◀</button>
+        <button class="mobile-btn" id="jumpBtn">▲</button>
+        <button class="mobile-btn" id="rightBtn">▶</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let gameState = 'start';
+        let currentLevel = 1;
+        let score = 0;
+        let totalStarsCollected = 0;
+        let gameStartTime = 0;
+        let levelStartTime = 0;
+
+        const keys = {
+            left: false,
+            right: false,
+            jump: false
+        };
+
+        class Player {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.width = 32;
+                this.height = 48;
+                this.vx = 2.5;
+                this.vy = 0;
+                this.gravity = 0.6;
+                this.jumpPower = -14;
+                this.onGround = false;
+                this.facing = 1;
+                this.animFrame = 0;
+                this.animTimer = 0;
+                this.isJumping = false;
+                this.jumpBuffer = 0;
+                this.coyoteTime = 0;
+                this.hasShield = false;
+                this.shieldTimer = 0;
+                this.isInvincible = false;
+                this.invincibleTimer = 0;
+            }
+
+            update(platforms) {
+                if (keys.left) {
+                    this.vx = -Math.abs(this.vx);
+                    this.facing = -1;
+                } else if (keys.right) {
+                    this.vx = Math.abs(this.vx);
+                    this.facing = 1;
+                }
+
+                if (this.jumpBuffer > 0) {
+                    this.jumpBuffer--;
+                }
+                if (keys.jump) {
+                    this.jumpBuffer = 10;
+                    keys.jump = false;
+                }
+
+                if (!this.onGround) {
+                    if (this.coyoteTime > 0) {
+                        this.coyoteTime--;
+                    }
+                } else {
+                    this.coyoteTime = 6;
+                }
+
+                if (this.jumpBuffer > 0 && (this.onGround || this.coyoteTime > 0) && !this.isJumping) {
+                    this.vy = this.jumpPower;
+                    this.isJumping = true;
+                    this.jumpBuffer = 0;
+                    this.coyoteTime = 0;
+                    this.onGround = false;
+                }
+
+                this.vy += this.gravity;
+
+                if (this.vy > 15) {
+                    this.vy = 15;
+                }
+
+                if (!this.onGround && this.vy > 0) {
+                    this.vy += 0.2;
+                }
+
+                this.x += this.vx;
+                this.y += this.vy;
+
+                if (this.x < 0) {
+                    this.x = 0;
+                    this.vx = Math.abs(this.vx);
+                    this.facing = 1;
+                }
+                if (this.x + this.width > canvas.width) {
+                    this.x = canvas.width - this.width;
+                    this.vx = -Math.abs(this.vx);
+                    this.facing = -1;
+                }
+
+                this.onGround = false;
+                for (let platform of platforms) {
+                    if (this.checkCollision(platform)) {
+                        if (this.vy > 0 && this.y + this.height - this.vy <= platform.y) {
+                            this.y = platform.y - this.height;
+                            this.vy = 0;
+                            this.onGround = true;
+                            this.isJumping = false;
+
+                            if (platform.type === 'moving') {
+                                this.x += platform.vx;
+                            }
+                        }
+                    }
+                }
+
+                this.animTimer++;
+                if (this.animTimer >= 8) {
+                    this.animTimer = 0;
+                    this.animFrame = (this.animFrame + 1) % 4;
+                }
+
+                if (this.hasShield) {
+                    this.shieldTimer--;
+                    if (this.shieldTimer <= 0) {
+                        this.hasShield = false;
+                    }
+                }
+
+                if (this.isInvincible) {
+                    this.invincibleTimer--;
+                    if (this.invincibleTimer <= 0) {
+                        this.isInvincible = false;
+                    }
+                }
+            }
+
+            checkCollision(obj) {
+                return this.x < obj.x + obj.width &&
+                       this.x + this.width > obj.x &&
+                       this.y < obj.y + obj.height &&
+                       this.y + this.height > obj.y;
+            }
+
+            draw() {
+                ctx.save();
+                
+                if (this.isInvincible && Math.floor(Date.now() / 100) % 2 === 0) {
+                    ctx.globalAlpha = 0.5;
+                }
+
+                const x = this.x;
+                const y = this.y;
+
+                if (this.hasShield) {
+                    ctx.beginPath();
+                    ctx.arc(x + this.width/2, y + this.height/2, 30, 0, Math.PI * 2);
+                    ctx.strokeStyle = '#4a9eff';
+                    ctx.lineWidth = 3;
+                    ctx.globalAlpha = 0.5;
+                    ctx.stroke();
+                    ctx.globalAlpha = 1;
+                }
+
+                ctx.fillStyle = '#4a9eff';
+                ctx.fillRect(x + 4, y + 8, 24, 32);
+
+                ctx.fillStyle = '#ffcc99';
+                ctx.fillRect(x + 6, y, 20, 20);
+
+                ctx.fillStyle = '#000';
+                const eyeOffset = this.facing > 0 ? 4 : -4;
+                ctx.fillRect(x + 12 + eyeOffset/2, y + 6, 4, 4);
+                ctx.fillRect(x + 18 + eyeOffset/2, y + 6, 4, 4);
+
+                const legOffset = this.onGround ? (this.animFrame % 2) * 4 : 2;
+                ctx.fillStyle = '#1a549e';
+                ctx.fillRect(x + 6, y + 40, 8, 8 + legOffset);
+                ctx.fillRect(x + 18, y + 40, 8, 8 - legOffset + 4);
+
+                ctx.fillStyle = '#ffcc99';
+                const armOffset = this.onGround ? (this.animFrame % 2) * 3 : -2;
+                ctx.fillRect(x, y + 12 + armOffset, 6, 16);
+                ctx.fillRect(x + 26, y + 12 - armOffset, 6, 16);
+
+                ctx.restore();
+            }
+        }
+
+        class Platform {
+            constructor(x, y, width, height, type = 'normal') {
+                this.x = x;
+                this.y = y;
+                this.width = width;
+                this.height = height;
+                this.type = type;
+                this.vx = 0;
+                this.startX = x;
+                this.moveRange = 100;
+                this.breakTimer = 0;
+                this.isBreaking = false;
+                this.isBroken = false;
+                this.maxMoveRange = null;
+            }
+
+            update() {
+                if (this.type === 'moving') {
+                    if (this.vx === 0) {
+                        this.vx = 1.5;
+                    }
+
+                    const safeMoveRange = Math.min(
+                        this.moveRange,
+                        this.startX - 10,
+                        canvas.width - this.startX - this.width - 10
+                    );
+
+                    this.x += this.vx;
+
+                    const minX = Math.max(this.startX - safeMoveRange, 5);
+                    const maxX = Math.min(this.startX + safeMoveRange, canvas.width - this.width - 5);
+
+                    if (this.x >= maxX) {
+                        this.x = maxX;
+                        this.vx = -Math.abs(this.vx);
+                    }
+                    if (this.x <= minX) {
+                        this.x = minX;
+                        this.vx = Math.abs(this.vx);
+                    }
+                }
+
+                if (this.type === 'breakable' && this.isBreaking) {
+                    this.breakTimer++;
+                    if (this.breakTimer > 60) {
+                        this.isBroken = true;
+                    }
+                }
+            }
+
+            startBreaking() {
+                if (this.type === 'breakable' && !this.isBreaking) {
+                    this.isBreaking = true;
+                }
+            }
+
+            draw() {
+                if (this.isBroken) return;
+
+                ctx.save();
+
+                let baseColor, topColor, patternColor;
+                
+                switch (this.type) {
+                    case 'moving':
+                        baseColor = '#4caf50';
+                        topColor = '#8bc34a';
+                        patternColor = '#388e3c';
+                        break;
+                    case 'breakable':
+                        baseColor = this.isBreaking ? '#f44336' : '#ff9800';
+                        topColor = this.isBreaking ? '#e57373' : '#ffb74d';
+                        patternColor = this.isBreaking ? '#d32f2f' : '#f57c00';
+                        break;
+                    default:
+                        baseColor = '#795548';
+                        topColor = '#8d6e63';
+                        patternColor = '#5d4037';
+                }
+
+                ctx.fillStyle = baseColor;
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+
+                ctx.fillStyle = topColor;
+                ctx.fillRect(this.x, this.y, this.width, 8);
+
+                ctx.fillStyle = patternColor;
+                for (let i = 0; i < this.width; i += 16) {
+                    for (let j = 8; j < this.height; j += 16) {
+                        if ((i + j) % 32 === 0) {
+                            ctx.fillRect(this.x + i + 2, this.y + j + 2, 12, 6);
+                        }
+                    }
+                }
+
+                ctx.strokeStyle = '#000';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(this.x, this.y, this.width, this.height);
+
+                if (this.type === 'moving') {
+                    ctx.fillStyle = '#fff';
+                    ctx.font = '12px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('↔', this.x + this.width/2, this.y + this.height/2 + 4);
+                }
+
+                if (this.type === 'breakable' && this.isBreaking) {
+                    ctx.strokeStyle = '#000';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(this.x + this.width/4, this.y);
+                    ctx.lineTo(this.x + this.width/2, this.y + this.height/2);
+                    ctx.lineTo(this.x + this.width * 3/4, this.y + this.height);
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        class Enemy {
+            constructor(x, y, type = 'walker') {
+                this.x = x;
+                this.y = y;
+                this.width = 36;
+                this.height = 36;
+                this.type = type;
+                this.vx = 2;
+                this.startX = x;
+                this.animFrame = 0;
+                this.animTimer = 0;
+                this.facing = 1;
+                this.platform = null;
+                this.lastPlatformX = null;
+            }
+
+            findPlatform() {
+                for (let platform of platforms) {
+                    if (platform.isBroken) continue;
+                    
+                    const onPlatform = 
+                        this.y + this.height >= platform.y - 5 && 
+                        this.y + this.height <= platform.y + 15 &&
+                        this.x + this.width > platform.x &&
+                        this.x < platform.x + platform.width;
+                    
+                    if (onPlatform) {
+                        return platform;
+                    }
+                }
+                return null;
+            }
+
+            update() {
+                if (!this.platform) {
+                    this.platform = this.findPlatform();
+                    if (this.platform) {
+                        this.lastPlatformX = this.platform.x;
+                    }
+                }
+
+                if (!this.platform) {
+                    this.x += this.vx;
+                    this.facing = this.vx > 0 ? 1 : -1;
+                    
+                    if (this.x > this.startX + 100 || this.x < this.startX - 100) {
+                        this.vx = -this.vx;
+                    }
+                } else {
+                    if (this.platform.type === 'moving') {
+                        const platformDelta = this.platform.x - this.lastPlatformX;
+                        this.x += platformDelta;
+                    }
+                    this.lastPlatformX = this.platform.x;
+
+                    this.x += this.vx;
+                    this.facing = this.vx > 0 ? 1 : -1;
+
+                    const leftBound = this.platform.x + 2;
+                    const rightBound = this.platform.x + this.platform.width - this.width - 2;
+
+                    if (this.x <= leftBound) {
+                        this.x = leftBound;
+                        this.vx = Math.abs(this.vx);
+                    }
+                    if (this.x >= rightBound) {
+                        this.x = rightBound;
+                        this.vx = -Math.abs(this.vx);
+                    }
+                }
+
+                this.animTimer++;
+                if (this.animTimer >= 10) {
+                    this.animTimer = 0;
+                    this.animFrame = (this.animFrame + 1) % 2;
+                }
+            }
+
+            draw() {
+                ctx.save();
+                const x = this.x;
+                const y = this.y;
+
+                ctx.fillStyle = '#9c27b0';
+                ctx.beginPath();
+                ctx.ellipse(x + this.width/2, y + this.height/2 + 5, this.width/2 - 2, this.height/2 - 2, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                const eyeY = y + 12 + (this.animFrame * 2);
+                ctx.fillStyle = '#fff';
+                ctx.fillRect(x + 8, eyeY, 8, 10);
+                ctx.fillRect(x + 20, eyeY, 8, 10);
+
+                ctx.fillStyle = '#000';
+                const pupilOffset = this.facing > 0 ? 2 : -2;
+                ctx.fillRect(x + 10 + pupilOffset, eyeY + 4, 4, 4);
+                ctx.fillRect(x + 22 + pupilOffset, eyeY + 4, 4, 4);
+
+                ctx.strokeStyle = '#9c27b0';
+                ctx.lineWidth = 3;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(x + 10, y + 8);
+                ctx.lineTo(x + 6, y - 4);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(x + 26, y + 8);
+                ctx.lineTo(x + 30, y - 4);
+                ctx.stroke();
+
+                ctx.fillStyle = '#9c27b0';
+                const feetY = y + this.height - 4;
+                ctx.fillRect(x + 4, feetY + this.animFrame * 2, 10, 6);
+                ctx.fillRect(x + 22, feetY + (1 - this.animFrame) * 2, 10, 6);
+
+                ctx.restore();
+            }
+        }
+
+        class Spike {
+            constructor(x, y, width, orientation = 'up') {
+                this.x = x;
+                this.y = y;
+                this.width = width;
+                this.height = 24;
+                this.orientation = orientation;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.fillStyle = '#f44336';
+                ctx.strokeStyle = '#b71c1c';
+                ctx.lineWidth = 2;
+
+                const spikeWidth = 20;
+                const numSpikes = Math.floor(this.width / spikeWidth);
+
+                for (let i = 0; i < numSpikes; i++) {
+                    const spikeX = this.x + i * spikeWidth;
+                    ctx.beginPath();
+                    
+                    if (this.orientation === 'up') {
+                        ctx.moveTo(spikeX, this.y + this.height);
+                        ctx.lineTo(spikeX + spikeWidth / 2, this.y);
+                        ctx.lineTo(spikeX + spikeWidth, this.y + this.height);
+                    } else {
+                        ctx.moveTo(spikeX, this.y);
+                        ctx.lineTo(spikeX + spikeWidth / 2, this.y + this.height);
+                        ctx.lineTo(spikeX + spikeWidth, this.y);
+                    }
+                    
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        class Star {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.width = 32;
+                this.height = 32;
+                this.collected = false;
+                this.animOffset = Math.random() * Math.PI * 2;
+                this.floatOffset = 0;
+                this.sparkles = [];
+            }
+
+            update() {
+                this.floatOffset = Math.sin(Date.now() / 500 + this.animOffset) * 5;
+
+                if (Math.random() < 0.1) {
+                    this.sparkles.push({
+                        x: this.x + Math.random() * this.width,
+                        y: this.y + Math.random() * this.height,
+                        life: 20
+                    });
+                }
+
+                this.sparkles = this.sparkles.filter(s => {
+                    s.life--;
+                    s.y -= 0.5;
+                    return s.life > 0;
+                });
+            }
+
+            draw() {
+                if (this.collected) return;
+
+                ctx.save();
+                
+                for (let sparkle of this.sparkles) {
+                    ctx.globalAlpha = sparkle.life / 20;
+                    ctx.fillStyle = '#ffeb3b';
+                    ctx.beginPath();
+                    ctx.arc(sparkle.x, sparkle.y, 2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.globalAlpha = 1;
+
+                const drawY = this.y + this.floatOffset;
+                
+                ctx.beginPath();
+                ctx.arc(this.x + this.width/2, drawY + this.height/2, 20, 0, Math.PI * 2);
+                const gradient = ctx.createRadialGradient(
+                    this.x + this.width/2, drawY + this.height/2, 0,
+                    this.x + this.width/2, drawY + this.height/2, 20
+                );
+                gradient.addColorStop(0, 'rgba(255, 235, 59, 0.5)');
+                gradient.addColorStop(1, 'rgba(255, 235, 59, 0)');
+                ctx.fillStyle = gradient;
+                ctx.fill();
+
+                ctx.fillStyle = '#ffeb3b';
+                ctx.strokeStyle = '#f9a825';
+                ctx.lineWidth = 2;
+                
+                const cx = this.x + this.width/2;
+                const cy = drawY + this.height/2;
+                const outerRadius = 14;
+                const innerRadius = 6;
+
+                ctx.beginPath();
+                for (let i = 0; i < 5; i++) {
+                    const outerAngle = (i * 2 * Math.PI / 5) - Math.PI / 2;
+                    const innerAngle = outerAngle + Math.PI / 5;
+                    
+                    const ox = cx + Math.cos(outerAngle) * outerRadius;
+                    const oy = cy + Math.sin(outerAngle) * outerRadius;
+                    const ix = cx + Math.cos(innerAngle) * innerRadius;
+                    const iy = cy + Math.sin(innerAngle) * innerRadius;
+
+                    if (i === 0) {
+                        ctx.moveTo(ox, oy);
+                    } else {
+                        ctx.lineTo(ox, oy);
+                    }
+                    ctx.lineTo(ix, iy);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.restore();
+            }
+        }
+
+        class Goal {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.width = 50;
+                this.height = 70;
+                this.animFrame = 0;
+                this.animTimer = 0;
+            }
+
+            update() {
+                this.animTimer++;
+                if (this.animTimer >= 15) {
+                    this.animTimer = 0;
+                    this.animFrame = (this.animFrame + 1) % 4;
+                }
+            }
+
+            draw() {
+                ctx.save();
+
+                ctx.fillStyle = '#5d4037';
+                ctx.fillRect(this.x - 5, this.y - 5, this.width + 10, this.height + 5);
+
+                ctx.fillStyle = '#8d6e63';
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+
+                const gradient = ctx.createRadialGradient(
+                    this.x + this.width/2, this.y + this.height/2, 0,
+                    this.x + this.width/2, this.y + this.height/2, 50
+                );
+                gradient.addColorStop(0, 'rgba(76, 175, 80, 0.6)');
+                gradient.addColorStop(1, 'rgba(76, 175, 80, 0)');
+                ctx.fillStyle = gradient;
+                ctx.fillRect(this.x - 10, this.y - 10, this.width + 20, this.height + 20);
+
+                ctx.fillStyle = '#ffeb3b';
+                ctx.beginPath();
+                ctx.arc(this.x + this.width - 12, this.y + this.height/2, 6, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#f9a825';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.strokeStyle = '#5d4037';
+                ctx.lineWidth = 2;
+                for (let i = 1; i < 3; i++) {
+                    ctx.beginPath();
+                    ctx.moveTo(this.x, this.y + i * 23);
+                    ctx.lineTo(this.x + this.width, this.y + i * 23);
+                    ctx.stroke();
+                }
+
+                ctx.fillStyle = '#4caf50';
+                ctx.font = '14px Arial';
+                ctx.textAlign = 'center';
+                const arrowY = this.y - 15 + Math.sin(Date.now() / 300) * 5;
+                ctx.fillText('▼', this.x + this.width/2, arrowY);
+
+                ctx.restore();
+            }
+        }
+
+        class Particle {
+            constructor(x, y, color, type = 'normal') {
+                this.x = x;
+                this.y = y;
+                this.vx = (Math.random() - 0.5) * 8;
+                this.vy = (Math.random() - 0.5) * 8 - 3;
+                this.size = Math.random() * 6 + 3;
+                this.color = color;
+                this.life = 1;
+                this.decay = 0.02 + Math.random() * 0.02;
+                this.type = type;
+            }
+
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vy += 0.2;
+                this.life -= this.decay;
+                if (this.type === 'sparkle') {
+                    this.vy -= 0.3;
+                }
+            }
+
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.life;
+                ctx.fillStyle = this.color;
+                
+                if (this.type === 'sparkle') {
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.size * this.life, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.fillRect(this.x - this.size/2, this.y - this.size/2, this.size, this.size);
+                }
+                
+                ctx.restore();
+            }
+        }
+
+        const levels = [
+            {
+                name: "新手村",
+                playerStart: { x: 50, y: 450 },
+                platforms: [
+                    { x: 0, y: 550, width: 800, height: 50, type: 'normal' },
+                    { x: 100, y: 450, width: 150, height: 25, type: 'normal' },
+                    { x: 300, y: 380, width: 150, height: 25, type: 'normal' },
+                    { x: 500, y: 310, width: 150, height: 25, type: 'normal' },
+                    { x: 650, y: 240, width: 150, height: 25, type: 'normal' },
+                ],
+                enemies: [],
+                spikes: [],
+                stars: [
+                    { x: 150, y: 400 },
+                    { x: 350, y: 330 },
+                    { x: 550, y: 260 },
+                ],
+                goal: { x: 700, y: 170 }
+            },
+            {
+                name: "初学者之路",
+                playerStart: { x: 50, y: 450 },
+                platforms: [
+                    { x: 0, y: 550, width: 800, height: 50, type: 'normal' },
+                    { x: 50, y: 450, width: 120, height: 25, type: 'normal' },
+                    { x: 220, y: 380, width: 120, height: 25, type: 'normal' },
+                    { x: 400, y: 450, width: 150, height: 25, type: 'moving' },
+                    { x: 600, y: 350, width: 120, height: 25, type: 'normal' },
+                    { x: 400, y: 250, width: 120, height: 25, type: 'normal' },
+                    { x: 200, y: 180, width: 150, height: 25, type: 'normal' },
+                    { x: 0, y: 120, width: 120, height: 25, type: 'normal' },
+                ],
+                enemies: [
+                    { x: 250, y: 344, type: 'walker' }
+                ],
+                spikes: [
+                    { x: 170, y: 526, width: 40, orientation: 'up' }
+                ],
+                stars: [
+                    { x: 650, y: 300 },
+                    { x: 450, y: 200 },
+                    { x: 50, y: 70 },
+                ],
+                goal: { x: 30, y: 50 }
+            },
+            {
+                name: "危险地带",
+                playerStart: { x: 50, y: 450 },
+                platforms: [
+                    { x: 0, y: 550, width: 200, height: 50, type: 'normal' },
+                    { x: 250, y: 500, width: 100, height: 25, type: 'breakable' },
+                    { x: 400, y: 450, width: 150, height: 25, type: 'normal' },
+                    { x: 600, y: 380, width: 150, height: 25, type: 'normal' },
+                    { x: 400, y: 300, width: 120, height: 25, type: 'moving' },
+                    { x: 150, y: 250, width: 150, height: 25, type: 'normal' },
+                    { x: 350, y: 180, width: 100, height: 25, type: 'breakable' },
+                    { x: 500, y: 120, width: 150, height: 25, type: 'normal' },
+                    { x: 680, y: 550, width: 120, height: 50, type: 'normal' },
+                ],
+                enemies: [
+                    { x: 420, y: 414, type: 'walker' },
+                    { x: 170, y: 214, type: 'walker' }
+                ],
+                spikes: [
+                    { x: 350, y: 526, width: 60, orientation: 'up' },
+                    { x: 200, y: 526, width: 40, orientation: 'up' }
+                ],
+                stars: [
+                    { x: 650, y: 330 },
+                    { x: 450, y: 250 },
+                    { x: 200, y: 200 },
+                ],
+                goal: { x: 550, y: 50 }
+            },
+            {
+                name: "极限挑战",
+                playerStart: { x: 50, y: 450 },
+                platforms: [
+                    { x: 0, y: 550, width: 150, height: 50, type: 'normal' },
+                    { x: 180, y: 480, width: 80, height: 25, type: 'breakable' },
+                    { x: 300, y: 420, width: 100, height: 25, type: 'normal' },
+                    { x: 450, y: 480, width: 120, height: 25, type: 'moving' },
+                    { x: 600, y: 400, width: 80, height: 25, type: 'breakable' },
+                    { x: 700, y: 330, width: 100, height: 25, type: 'normal' },
+                    { x: 550, y: 260, width: 120, height: 25, type: 'moving' },
+                    { x: 350, y: 200, width: 100, height: 25, type: 'normal' },
+                    { x: 180, y: 140, width: 80, height: 25, type: 'breakable' },
+                    { x: 0, y: 80, width: 120, height: 25, type: 'normal' },
+                    { x: 650, y: 550, width: 150, height: 50, type: 'normal' },
+                ],
+                enemies: [
+                    { x: 320, y: 384, type: 'walker' },
+                    { x: 370, y: 164, type: 'walker' },
+                    { x: 720, y: 294, type: 'walker' }
+                ],
+                spikes: [
+                    { x: 150, y: 526, width: 40, orientation: 'up' },
+                    { x: 260, y: 526, width: 40, orientation: 'up' },
+                    { x: 400, y: 526, width: 60, orientation: 'up' },
+                    { x: 570, y: 526, width: 60, orientation: 'up' }
+                ],
+                stars: [
+                    { x: 730, y: 280 },
+                    { x: 400, y: 150 },
+                    { x: 50, y: 30 },
+                ],
+                goal: { x: 30, y: 10 }
+            },
+            {
+                name: "终极试炼",
+                playerStart: { x: 380, y: 450 },
+                platforms: [
+                    { x: 350, y: 550, width: 100, height: 50, type: 'normal' },
+                    { x: 180, y: 500, width: 80, height: 25, type: 'breakable' },
+                    { x: 520, y: 500, width: 80, height: 25, type: 'breakable' },
+                    { x: 50, y: 430, width: 100, height: 25, type: 'normal' },
+                    { x: 650, y: 430, width: 100, height: 25, type: 'normal' },
+                    { x: 280, y: 380, width: 120, height: 25, type: 'moving' },
+                    { x: 480, y: 380, width: 100, height: 25, type: 'normal' },
+                    { x: 100, y: 320, width: 80, height: 25, type: 'breakable' },
+                    { x: 600, y: 300, width: 100, height: 25, type: 'normal' },
+                    { x: 350, y: 250, width: 100, height: 25, type: 'normal' },
+                    { x: 150, y: 180, width: 120, height: 25, type: 'moving' },
+                    { x: 500, y: 150, width: 100, height: 25, type: 'normal' },
+                    { x: 350, y: 80, width: 100, height: 25, type: 'normal' },
+                ],
+                enemies: [
+                    { x: 70, y: 394, type: 'walker' },
+                    { x: 670, y: 394, type: 'walker' },
+                    { x: 500, y: 344, type: 'walker' },
+                    { x: 370, y: 214, type: 'walker' },
+                    { x: 620, y: 264, type: 'walker' }
+                ],
+                spikes: [
+                    { x: 0, y: 526, width: 40, orientation: 'up' },
+                    { x: 130, y: 526, width: 40, orientation: 'up' },
+                    { x: 260, y: 526, width: 80, orientation: 'up' },
+                    { x: 450, y: 526, width: 60, orientation: 'up' },
+                    { x: 600, y: 526, width: 60, orientation: 'up' },
+                    { x: 740, y: 526, width: 60, orientation: 'up' }
+                ],
+                stars: [
+                    { x: 640, y: 250 },
+                    { x: 190, y: 130 },
+                    { x: 390, y: 30 },
+                ],
+                goal: { x: 375, y: 10 }
+            }
+        ];
+
+        let player;
+        let platforms = [];
+        let enemies = [];
+        let spikes = [];
+        let stars = [];
+        let goal;
+        let particles = [];
+        let cameraY = 0;
+        let starsCollectedThisLevel = 0;
+
+        let bgParticles = [];
+        for (let i = 0; i < 50; i++) {
+            bgParticles.push({
+                x: Math.random() * 800,
+                y: Math.random() * 600,
+                size: Math.random() * 2 + 1,
+                speed: Math.random() * 0.5 + 0.1,
+                alpha: Math.random() * 0.5 + 0.2
+            });
+        }
+
+        function loadLevel(levelIndex) {
+            const level = levels[levelIndex - 1];
+            
+            player = new Player(level.playerStart.x, level.playerStart.y);
+            
+            platforms = level.platforms.map(p => 
+                new Platform(p.x, p.y, p.width, p.height, p.type)
+            );
+            
+            enemies = level.enemies.map(e => 
+                new Enemy(e.x, e.y, e.type)
+            );
+            
+            spikes = level.spikes.map(s => 
+                new Spike(s.x, s.y, s.width, s.orientation)
+            );
+            
+            stars = level.stars.map(s => 
+                new Star(s.x, s.y)
+            );
+            
+            goal = new Goal(level.goal.x, level.goal.y);
+            
+            cameraY = 0;
+            starsCollectedThisLevel = 0;
+            levelStartTime = Date.now();
+            
+            updateUI();
+        }
+
+        function createParticles(x, y, color, count = 10, type = 'normal') {
+            for (let i = 0; i < count; i++) {
+                particles.push(new Particle(x, y, color, type));
+            }
+        }
+
+        function checkCollisions() {
+            for (let platform of platforms) {
+                if (!platform.isBroken && platform.type === 'breakable') {
+                    if (player.checkCollision(platform)) {
+                        if (player.vy >= 0 && player.y + player.height - player.vy <= platform.y) {
+                            platform.startBreaking();
+                        }
+                    }
+                }
+            }
+
+            for (let star of stars) {
+                if (!star.collected && player.checkCollision(star)) {
+                    star.collected = true;
+                    starsCollectedThisLevel++;
+                    score += 100;
+                    totalStarsCollected++;
+                    createParticles(star.x + star.width/2, star.y + star.height/2, '#ffeb3b', 15, 'sparkle');
+                    updateUI();
+                }
+            }
+
+            for (let enemy of enemies) {
+                if (player.checkCollision(enemy)) {
+                    if (player.vy > 0 && player.y + player.height - 10 < enemy.y + enemy.height/2) {
+                        enemy.vx = 0;
+                        createParticles(enemy.x + enemy.width/2, enemy.y + enemy.height/2, '#9c27b0', 20);
+                        enemies = enemies.filter(e => e !== enemy);
+                        player.vy = -10;
+                        score += 50;
+                        updateUI();
+                    } else if (!player.isInvincible) {
+                        gameOver();
+                    }
+                }
+            }
+
+            for (let spike of spikes) {
+                if (player.checkCollision(spike) && !player.isInvincible) {
+                    gameOver();
+                }
+            }
+
+            const allStarsCollected = stars.every(s => s.collected);
+            if (allStarsCollected && player.checkCollision(goal)) {
+                levelComplete();
+            }
+
+            if (player.y > canvas.height + 100) {
+                gameOver();
+            }
+        }
+
+        function updateCamera() {
+            const targetY = Math.max(0, canvas.height/2 - player.y - 100);
+            cameraY += (targetY - cameraY) * 0.1;
+        }
+
+        function drawBackground() {
+            const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            gradient.addColorStop(0, '#1a1a2e');
+            gradient.addColorStop(0.5, '#16213e');
+            gradient.addColorStop(1, '#0f3460');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            for (let p of bgParticles) {
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.fillStyle = '#4a9eff';
+                ctx.beginPath();
+                ctx.arc(p.x, (p.y + cameraY * 0.1) % canvas.height, p.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('levelDisplay').textContent = currentLevel;
+            document.getElementById('scoreDisplay').textContent = score;
+            document.getElementById('itemsDisplay').textContent = `${starsCollectedThisLevel}/${stars.length}`;
+        }
+
+        function formatTime(ms) {
+            const seconds = Math.floor(ms / 1000);
+            const minutes = Math.floor(seconds / 60);
+            const secs = seconds % 60;
+            return `${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        function updateTimer() {
+            const currentTime = Date.now();
+            const elapsed = currentTime - gameStartTime;
+            document.getElementById('timerDisplay').textContent = formatTime(elapsed);
+        }
+
+        function gameLoop() {
+            if (gameState !== 'playing') return;
+
+            player.update(platforms.filter(p => !p.isBroken));
+            
+            for (let platform of platforms) {
+                platform.update();
+            }
+            
+            for (let enemy of enemies) {
+                enemy.update();
+            }
+            
+            for (let star of stars) {
+                star.update();
+            }
+            
+            goal.update();
+            
+            particles = particles.filter(p => {
+                p.update();
+                return p.life > 0;
+            });
+
+            checkCollisions();
+            updateCamera();
+            updateTimer();
+
+            drawBackground();
+
+            ctx.save();
+            ctx.translate(0, cameraY);
+
+            for (let platform of platforms) {
+                platform.draw();
+            }
+            
+            for (let spike of spikes) {
+                spike.draw();
+            }
+            
+            for (let star of stars) {
+                star.draw();
+            }
+            
+            goal.draw();
+            
+            for (let enemy of enemies) {
+                enemy.draw();
+            }
+            
+            player.draw();
+
+            for (let particle of particles) {
+                particle.draw();
+            }
+
+            ctx.restore();
+
+            const allStarsCollected = stars.every(s => s.collected);
+            if (!allStarsCollected) {
+                ctx.save();
+                ctx.fillStyle = 'rgba(255, 235, 59, 0.8)';
+                ctx.font = '14px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('收集所有星星才能通过终点门!', canvas.width/2, 80);
+                ctx.restore();
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function startGame() {
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('uiOverlay').classList.remove('hidden');
+            
+            currentLevel = 1;
+            score = 0;
+            totalStarsCollected = 0;
+            gameStartTime = Date.now();
+            
+            loadLevel(currentLevel);
+            gameState = 'playing';
+            gameLoop();
+        }
+
+        function levelComplete() {
+            gameState = 'levelComplete';
+            
+            const levelTime = Date.now() - levelStartTime;
+            const levelScore = 1000 + (Math.max(0, 60000 - levelTime) / 100);
+            score += Math.floor(levelScore);
+
+            document.getElementById('levelTime').textContent = formatTime(levelTime);
+            document.getElementById('levelStars').textContent = `${starsCollectedThisLevel}/${stars.length}`;
+            document.getElementById('levelScore').textContent = Math.floor(levelScore);
+            
+            if (currentLevel >= levels.length) {
+                document.getElementById('levelSubtitle').textContent = '这是最后一关！';
+            } else {
+                document.getElementById('levelSubtitle').textContent = '准备进入下一关';
+            }
+
+            document.getElementById('levelCompleteScreen').classList.remove('hidden');
+            updateUI();
+        }
+
+        function nextLevel() {
+            document.getElementById('levelCompleteScreen').classList.add('hidden');
+            
+            if (currentLevel >= levels.length) {
+                gameWin();
+            } else {
+                currentLevel++;
+                loadLevel(currentLevel);
+                gameState = 'playing';
+                gameLoop();
+            }
+        }
+
+        function gameOver() {
+            gameState = 'gameOver';
+            
+            const totalTime = Date.now() - gameStartTime;
+            document.getElementById('finalLevel').textContent = currentLevel;
+            document.getElementById('finalScore').textContent = score;
+            document.getElementById('finalTime').textContent = formatTime(totalTime);
+            
+            document.getElementById('gameOverScreen').classList.remove('hidden');
+        }
+
+        function gameWin() {
+            gameState = 'win';
+            
+            const totalTime = Date.now() - gameStartTime;
+            document.getElementById('totalTime').textContent = formatTime(totalTime);
+            document.getElementById('totalScore').textContent = score;
+            document.getElementById('totalStars').textContent = totalStarsCollected;
+            
+            document.getElementById('gameWinScreen').classList.remove('hidden');
+        }
+
+        function restartGame() {
+            hideAllScreens();
+            document.getElementById('uiOverlay').classList.remove('hidden');
+            
+            currentLevel = 1;
+            score = 0;
+            totalStarsCollected = 0;
+            gameStartTime = Date.now();
+            
+            loadLevel(currentLevel);
+            gameState = 'playing';
+            gameLoop();
+        }
+
+        function showStartScreen() {
+            hideAllScreens();
+            document.getElementById('uiOverlay').classList.add('hidden');
+            document.getElementById('startScreen').classList.remove('hidden');
+            gameState = 'start';
+        }
+
+        function hideAllScreens() {
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            document.getElementById('levelCompleteScreen').classList.add('hidden');
+            document.getElementById('gameWinScreen').classList.add('hidden');
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+                keys.left = true;
+                e.preventDefault();
+            }
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+                keys.right = true;
+                e.preventDefault();
+            }
+            if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+                keys.jump = true;
+                e.preventDefault();
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+                keys.left = false;
+            }
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+                keys.right = false;
+            }
+        });
+
+        document.getElementById('jumpBtn').addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            keys.jump = true;
+        });
+
+        document.getElementById('leftBtn').addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            keys.left = true;
+        });
+
+        document.getElementById('leftBtn').addEventListener('touchend', (e) => {
+            e.preventDefault();
+            keys.left = false;
+        });
+
+        document.getElementById('rightBtn').addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            keys.right = true;
+        });
+
+        document.getElementById('rightBtn').addEventListener('touchend', (e) => {
+            e.preventDefault();
+            keys.right = false;
+        });
+
+        canvas.addEventListener('click', () => {
+            if (gameState === 'playing') {
+                keys.jump = true;
+            }
+        });
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (gameState === 'playing') {
+                keys.jump = true;
+            }
+            e.preventDefault();
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && (gameState === 'start' || gameState === 'gameOver' || gameState === 'levelComplete')) {
+                e.preventDefault();
+            }
+        });
+    </script>
+</body>
+</html>
