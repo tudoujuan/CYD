@@ -1170,7 +1170,7 @@
                         createParticles(enemy.x + enemy.width/2, enemy.y + enemy.height/2, '#9c27b0', 20);
                         enemies = enemies.filter(e => e !== enemy);
                         player.vy = -10;
-                        score += 50;
+                        score += 100;
                         updateUI();
                     } else if (!player.isInvincible) {
                         gameOver();
@@ -1327,12 +1327,14 @@
             gameState = 'levelComplete';
             
             const levelTime = Date.now() - levelStartTime;
-            const levelScore = 1000 + (Math.max(0, 60000 - levelTime) / 100);
-            score += Math.floor(levelScore);
+            const timeInSeconds = Math.floor(levelTime / 1000);
+            const timeBonus = Math.floor(Math.max(0, 60 - timeInSeconds) / 10) * 100;
+            const levelScore = 1000 + timeBonus;
+            score += levelScore;
 
             document.getElementById('levelTime').textContent = formatTime(levelTime);
             document.getElementById('levelStars').textContent = `${starsCollectedThisLevel}/${stars.length}`;
-            document.getElementById('levelScore').textContent = Math.floor(levelScore);
+            document.getElementById('levelScore').textContent = levelScore;
             
             if (currentLevel >= levels.length) {
                 document.getElementById('levelSubtitle').textContent = '这是最后一关！';
